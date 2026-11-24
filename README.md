@@ -1,48 +1,59 @@
 # ContextDrift
 
-> **Self-healing middleware and continuous knowledge auditor for RAG pipelines.**
+<div align="center">
 
-[![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-green.svg)](https://fastapi.tiangolo.com)
-[![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5.5+-orange.svg)](https://www.trychroma.com/)
-[![License](https://img.shields.io/badge/license-MIT-purple.svg)](LICENSE)
+**Self-Healing Middleware & Continuous Knowledge Auditor for RAG Pipelines**
 
-When documentation or business policies are updated, standard RAG pipelines often retrieve both older and newer conflicting chunks, leading to stale answers and hallucinated outputs. **ContextDrift** acts as a self-healing knowledge layer between your incoming documents and your vector database: it detects contradictions, deprecates outdated chunks, logs knowledge graph lineage, and guarantees that retrieval only serves active, authoritative facts.
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg?style=flat-square&logo=python&logoColor=white)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![ChromaDB](https://img.shields.io/badge/Vector_DB-ChromaDB-orange.svg?style=flat-square)](https://www.trychroma.com/)
+[![React + Vite](https://img.shields.io/badge/Frontend-React%20%2B%20Vite-61dafb.svg?style=flat-square&logo=react&logoColor=black)](https://vitejs.dev)
+[![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg?style=flat-square)](LICENSE)
+
+<p align="center">
+  When documentation updates, traditional vector stores accumulate conflicting facts.<br/>
+  <b>ContextDrift</b> detects semantic contradictions at ingestion time, automatically deprecates outdated chunks, logs complete SQLite lineage, and guarantees retrieval only touches verified, active knowledge.
+</p>
+
+[The Problem](#-the-problem-context-drift-in-rag) • [How It Works](#-how-contextdrift-solves-it) • [Key Features](#-key-features) • [Quickstart](#-quickstart) • [60-Second Demo](#-60-second-demo-walkthrough) • [API Reference](#-api-reference) • [Project Structure](#-project-structure)
+
+</div>
 
 ---
 
-## The Problem: Context Drift in RAG
+## ⚡ The Problem: Context Drift in RAG
 
 ```
-               [ User Asks: "How many annual leaves do employees get?" ]
+               [ User Query: "How many annual leaves do employees get?" ]
                                           │
                                           ▼
                          Standard Vector Similarity Search
-                       ┌──────────────────┴──────────────────┐
+                       ┌─────────────────────────────────────┐
                        ▼                                     ▼
              [ Leave Policy 2024 ]                 [ Leave Policy 2026 ]
           "Employees get 24 days..."            "Employees get 15 days..."
-                       └──────────────────┬──────────────────┘
+                       └─────────────────────────────────────┘
+                                          │
                                           ▼
                        LLM receives conflicting context:
              "Employees receive either 24 or 15 days of annual leave..."
-                                          ❌
+                                         [X]
 ```
 
-When new documents are ingested into standard vector stores, old conflicting chunks persist. Both match semantic queries with high cosine similarity, causing LLMs to generate contradictory or outdated answers.
+When new documents are ingested into conventional vector databases, old conflicting chunks persist. Because cosine similarity measures **semantic proximity** rather than **temporal freshness**, outdated chunks continue to match user queries with high scores, causing hallucinations and contradictory answers.
 
 ---
 
-## How ContextDrift Solves It
+## 🛠️ How ContextDrift Solves It
 
 ContextDrift intercepts incoming documents during ingestion and audits them against existing knowledge in real time:
 
 ```
 POST /api/ingest
-  Document (Markdown/Text)
+  Document (Markdown / Text / File)
     │
     ▼
-  Paragraph-aware Chunking (300-500 chars, 60 char overlap)
+  Paragraph-aware Chunking (300–500 chars, 60 char overlap)
     │
     ▼
   FastEmbed Neural Embedding (sentence-transformers/all-MiniLM-L6-v2)
@@ -53,34 +64,34 @@ POST /api/ingest
     ▼
   Evaluator (LLM: Groq / OpenAI / Gemini OR Deterministic Heuristic Fallback)
     │
-    ├─── CONTRADICTORY ──► Old Chunk: active=false, status="deprecated", superseded_by=New
+    ├─── CONTRADICTORY ───► Old Chunk: active=false, status="deprecated", superseded_by=New
     │                      New Chunk: active=true,  status="latest",     supersedes=Old
     │                      Lineage:   Old -SUPERSEDED_BY-> New recorded in SQLite & Audit Log
     │
-    ├─── DUPLICATE ──────► New chunk skipped (not re-stored), duplicate audit row logged
+    ├─── DUPLICATE ───────► New chunk skipped (not re-stored), duplicate audit row logged
     │
-    └─── ADDITIVE ───────► New chunk stored alongside existing chunks with active=true
+    └─── ADDITIVE ────────► New chunk stored alongside existing chunks with active=true
 
 POST /api/query
-  Embed Prompt ──► ChromaDB (where={"active": true})  ──► Safe, authoritative context for answer
-               ──► ChromaDB (where={"active": false}) ──► "Blocked as stale" chunks for auditing
+  Embed Prompt ───► ChromaDB (where={"active": true})  ───► Authoritative context for answer
+               ───► ChromaDB (where={"active": false}) ───► "Blocked as stale" chunks for auditing
 ```
 
 ---
 
-## Key Features
+## ✨ Key Features
 
 - **Automated Self-Healing**: Contradictory chunks are automatically superseded without manual database surgery or full re-indexing.
 - **Active-Filtered RAG Retrieval**: Answers are generated strictly from `active: true` knowledge. Stale chunks that match the query are intercepted and exposed for inspection.
-- **Human-in-the-Loop Reversal**: Revert any self-healing decision with a single click. Reverting reinstates the older chunk as `latest` and marks the newer chunk `rejected`. Re-applying restores the automatic healing verdict.
+- **Human-in-the-Loop Reversal**: Revert any self-healing decision with a single click. Reverting reinstates the older chunk as `latest` and marks the newer chunk `rejected`. Re-applying restores the automated verdict.
 - **Knowledge Lineage Graph**: Backed by SQLite, ContextDrift tracks `Document`, `Chunk`, and `Entity` nodes with `CONTAINS`, `ABOUT`, `SUPERSEDED_BY`, and `SUPERSEDES` relationships, exportable as JSON.
 - **Zero-Config Offline Out of the Box**: Runs locally without requiring an API key using FastEmbed and a deterministic heuristic auditor.
-- **Multi-LLM Integration**: Seamlessly switch to live LLM evaluation with Groq, OpenAI (or any OpenAI-compatible API like Ollama/vLLM), or Google Gemini.
-- **Visual Dashboard**: Responsive web interface with live word-level diffs, interactive RAG query playground, system health score gauge, and audit log.
+- **Multi-LLM Integration**: Seamlessly switch to live LLM evaluation with Groq, OpenAI (or any OpenAI-compatible endpoint), or Google Gemini.
+- **Dual Frontend Interfaces**: Includes both a lightweight built-in FastAPI static dashboard and a modern React + Vite + Tailwind CSS web app.
 
 ---
 
-## Quickstart
+## 🚀 Quickstart
 
 ### 1. Clone & Set Up Environment
 
@@ -90,7 +101,10 @@ cd ContextDrift
 
 # Create and activate a virtual environment
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .\.venv\Scripts\activate
+# On Windows:
+.\.venv\Scripts\activate
+# On Linux/macOS:
+# source .venv/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
@@ -107,17 +121,28 @@ cp .env.example .env
 - `OPENAI_API_KEY=...`
 - `GEMINI_API_KEY=...`
 
-### 3. Run the Server
+### 3. Run the Backend Server
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** in your browser.
+- **Built-in Dashboard**: [http://127.0.0.1:8000](http://127.0.0.1:8000)
+- **OpenAPI Swagger Docs**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+
+### 4. Run the React Frontend (Optional)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The React dashboard runs at [http://localhost:5173](http://localhost:5173).
 
 ---
 
-## 60-Second Demo Walkthrough
+## ⏱️ 60-Second Demo Walkthrough
 
 1. **Ingest and test tab**:
    - Click **A: Ingest Leave Policy 2024** (*"Employees get 24 paid annual leaves..."*).
@@ -133,13 +158,13 @@ Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** in your browser.
 
 ---
 
-## API Reference
+## 📡 API Reference
 
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/api/ingest` | Ingest document via JSON (`{doc_name, text}`) or multipart form (`doc_name`, `text`, `file`) |
 | `POST` | `/api/query` | Query RAG with `{prompt, top_k}`; returns `answer`, `used_chunks`, and `blocked_chunks` |
-| `GET` | `/api/chunks` | Retrieve all chunks with metadata (`?status=latest|deprecated|rejected`) |
+| `GET` | `/api/chunks` | Retrieve all chunks with metadata (`?status=latest\|deprecated\|rejected`) |
 | `GET` | `/api/audit-logs` | Retrieve the self-healing timeline (`?conflicts_only=true&limit=100`) |
 | `POST` | `/api/conflicts/{id}/toggle` | Revert or re-apply a specific self-healing decision |
 | `GET` | `/api/lineage` | Export the knowledge lineage graph (`nodes`, `edges`, `stats`) |
@@ -147,11 +172,17 @@ Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** in your browser.
 | `GET` | `/api/health` | Active embedder, model name, and LLM evaluator status |
 | `POST` | `/api/reset` | Clear all chunks, SQLite lineage graph, and audit records |
 
-Interactive OpenAPI documentation is available at **[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)**.
+### Ingestion Example
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/ingest \
+  -H "Content-Type: application/json" \
+  -d '{"doc_name":"leave_2024.md","text":"Employees get 24 paid annual leaves per year."}'
+```
 
 ---
 
-## Project Structure
+## 📂 Project Structure
 
 ```
 ContextDrift/
@@ -163,13 +194,17 @@ ContextDrift/
 │   ├── evaluator.py      # Multi-provider conflict auditor (Groq / OpenAI / Gemini / Mock)
 │   ├── graph_lineage.py  # SQLite knowledge lineage graph and audit logger
 │   └── static/           # Single-page dashboard (index.html, app.js, Tailwind CSS)
+├── frontend/             # Modern React + Vite + Tailwind CSS dashboard
+│   ├── src/              # React components (Ingest, Conflicts, Playground, Diff)
+│   └── package.json
 ├── .env.example          # Sample environment configuration
-├── requirements.txt      # Core dependencies
+├── requirements.txt      # Core Python dependencies
+├── netlify.toml          # Netlify deployment configuration
 └── README.md             # Project documentation
 ```
 
 ---
 
-## License
+## 📄 License
 
 This project is licensed under the MIT License.
